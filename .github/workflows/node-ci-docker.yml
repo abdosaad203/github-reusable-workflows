@@ -1,0 +1,62 @@
+name: Reusable Node CI
+
+on:
+  workflow_call:
+    inputs:
+      node_version:
+        type: string
+        required: true
+      unit_test:
+        type: boolean
+        required: true
+      lint_phase:
+        type: boolean
+        required: true
+      docker_registry:
+        type: string
+        required: true
+      docker_username:
+        type: string
+        required: true
+      docker_image_name:
+        type: string
+        required: true
+      docker_image_tag:
+        type: string
+        required: true
+    secrets:
+      docker_password:
+        required: true
+
+jobs:
+  ci:
+    runs-on: docker
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ inputs.node_version }}
+
+      - name: Install dependencies
+        run: npm install
+
+      - name: Lint
+        if: ${{ inputs.lint_phase }}
+        run: npm run lint
+
+      - name: Test
+        if: ${{ inputs.unit_test }}
+        run: npm test -- --watch=false
+
+      - name: Build
+        run: npm run build
+
+      - name: Docker Login
+        run: echo "${{ secrets.docker_password }}" | docker login ${{ inputs.docker_registry }} -u ${{ inputs.docker_username }} --password-stdin
+
+      - name: Build and Push Image
+        run: |
+          docker build -t ${{ inputs.docker_registry }}/${{ inputs.docker_username }}/${{ inputs.docker_image_name }}:${{ inputs.docker_image_tag }} .
+          docker push ${{ inputs.docker_registry }}/${{ inputs.docker_username }}/${{ inputs.docker_image_name }}:${{ inputs.docker_image_tag }}
